@@ -1,7 +1,9 @@
 # app/agents/nodes/pulp_territorial_optimizer.py
 import logging
 from typing import Dict, Any, List, Optional
+import numpy as np
 import pulp
+from scipy.optimize import milp, LinearConstraint, Bounds
 
 logger = logging.getLogger("pulp_territorial_optimizer")
 
@@ -49,13 +51,88 @@ def _create_var(
     )
 
 
+def _solve_with_scipy(
+    prepared_kits: List[Dict[str, Any]],
+    budget_cap: float,
+) -> tuple[str, Dict[str, float]]:
+    """
+    Résout le même problème d'optimisation via scipy.optimize.milp
+    lorsque le solveur externe PuLP/HiGHS est indisponible.
+    Variables : [x_0..x_{n-1} (entiers), unmet_0..unmet_{n-1} (continus >= 0)]
+    """
+    n = len(prepared_kits)
+    if n == 0:
+        return "Optimal", {}
+
+    c = np.zeros(2 * n, dtype=float)
+    lb = np.zeros(2 * n, dtype=float)
+    ub = np.full(2 * n, np.inf, dtype=float)
+    integrality = np.zeros(2 * n, dtype=int)
+
+    for i, item in enumerate(prepared_kits):
+        c[i] = item["unit_cost_mad"]
+        lb[i] = 0.0
+        if item["max_allowed"] is not None:
+            ub[i] = float(item["max_allowed"])
+        integrality[i] = 1  # x_i entier
+
+        c[n + i] = 10000.0
+        lb[n + i] = 0.0
+        integrality[n + i] = 0  # unmet_i continu
+
+    rows = []
+    row_lb = []
+    row_ub = []
+
+    # 1) unmet_i + x_i >= adjusted_demand_i - current_depot_stock_i
+    for i, item in enumerate(prepared_kits):
+        r = np.zeros(2 * n, dtype=float)
+        r[i] = 1.0
+        r[n + i] = 1.0
+        rhs = item["adjusted_demand"] - float(item["current_depot_stock"])
+        rows.append(r)
+        row_lb.append(rhs)
+        row_ub.append(np.inf)
+
+    # 2) sum(unit_cost_mad * x_i) <= budget_cap
+    r_bud = np.zeros(2 * n, dtype=float)
+    for i, item in enumerate(prepared_kits):
+        r_bud[i] = item["unit_cost_mad"]
+    rows.append(r_bud)
+    row_lb.append(-np.inf)
+    row_ub.append(float(budget_cap))
+
+    # 3) sum(x_i) <= MAX_DEPOT_CAPACITY - sum(current_depot_stock_i)
+    total_init_stock = sum(float(item["current_depot_stock"]) for item in prepared_kits)
+    r_cap = np.zeros(2 * n, dtype=float)
+    for i in range(n):
+        r_cap[i] = 1.0
+    rows.append(r_cap)
+    row_lb.append(-np.inf)
+    row_ub.append(float(MAX_DEPOT_CAPACITY) - total_init_stock)
+
+    A = np.vstack(rows)
+    constraints = LinearConstraint(A, lb=np.array(row_lb), ub=np.array(row_ub))
+    bounds = Bounds(lb=lb, ub=ub)
+
+    res = milp(c=c, integrality=integrality, bounds=bounds, constraints=constraints)
+    qty_map: Dict[str, float] = {}
+    for i, item in enumerate(prepared_kits):
+        val = float(res.x[i]) if (res.x is not None and len(res.x) > i) else 0.0
+        qty_map[item["kit_id"]] = max(0.0, val)
+
+    status_str = "Optimal" if res.success else (res.message or "Fallback_MILP")
+    return status_str, qty_map
+
+
 def solve_territorial_allocation(
     kits: List[Dict[str, Any]],
     scenario_id: str = "NORMAL",
     max_allowed_by_kit: Optional[Dict[str, int]] = None,
 ) -> Dict[str, Any]:
     """
-    Exécute le modèle d'optimisation linéaire PuLP pour l'allocation des kits.
+    Exécute le modèle d'optimisation pour l'allocation des kits (PuLP en priorité,
+    avec repli automatique sur SciPy MILP si aucun solveur PuLP n'est exécutable).
     """
     scen_key = (scenario_id or "NORMAL").upper().strip()
     if scen_key not in SCENARIO_RULES:
@@ -114,33 +191,28 @@ def solve_territorial_allocation(
             is_integer=False,
         )
 
-        # Demande non satisfaite >= demande ajustée - (stock entrepôt + commande x_i)
         problem += (
             unmet_vars[kid] >= item["adjusted_demand"] - (item["current_depot_stock"] + x_vars[kid]),
             f"unmet_def_{kid}",
         )
 
-        # Plafond d'arbitrage (itération 2)
         if item["max_allowed"] is not None:
             problem += (
                 x_vars[kid] <= item["max_allowed"],
                 f"arbitrage_cap_{kid}",
             )
 
-    # Contrainte 1 : Budget <= budget_cap
     problem += (
         pulp.lpSum(item["unit_cost_mad"] * x_vars[item["kit_id"]] for item in prepared_kits) <= budget_cap,
         "budget_cap_constraint",
     )
 
-    # Contrainte 2 : Capacité totale entrepôt <= 3500
     problem += (
         pulp.lpSum(item["current_depot_stock"] + x_vars[item["kit_id"]] for item in prepared_kits)
         <= MAX_DEPOT_CAPACITY,
         "depot_capacity_constraint",
     )
 
-    # Fonction objectif : minimiser la pénalité de rupture de stock, puis le coût d'acquisition
     problem += (
         pulp.lpSum(
             10000.0 * unmet_vars[item["kit_id"]] + item["unit_cost_mad"] * x_vars[item["kit_id"]]
@@ -149,11 +221,16 @@ def solve_territorial_allocation(
         "objective_min_unmet_and_cost",
     )
 
-    solve_result = problem.solve()
-    if hasattr(solve_result, "status_str"):
-        solver_status = str(solve_result.status_str)
-    else:
-        solver_status = pulp.LpStatus.get(solve_result, str(solve_result))
+    scipy_qty_map: Optional[Dict[str, float]] = None
+    try:
+        solve_result = problem.solve()
+        if hasattr(solve_result, "status_str"):
+            solver_status = str(solve_result.status_str)
+        else:
+            solver_status = pulp.LpStatus.get(solve_result, str(solve_result))
+    except Exception as exc:
+        logger.warning(f"PuLP solver unavailable ({exc}), switching to SciPy MILP fallback.")
+        solver_status, scipy_qty_map = _solve_with_scipy(prepared_kits, budget_cap)
 
     allocations: List[Dict[str, Any]] = []
     total_procurement_cost = 0.0
@@ -163,7 +240,11 @@ def solve_territorial_allocation(
 
     for item in prepared_kits:
         kid = item["kit_id"]
-        val = pulp.value(x_vars[kid])
+        if scipy_qty_map is not None:
+            val = scipy_qty_map.get(kid, 0.0)
+        else:
+            val = pulp.value(x_vars[kid])
+
         order_qty = max(0, int(round(float(val) if val is not None else 0.0)))
         cost_i = round(order_qty * item["unit_cost_mad"], 2)
         stock_after_i = item["current_depot_stock"] + order_qty
@@ -224,7 +305,7 @@ def solve_territorial_allocation(
     }
 
     logger.info(
-        f"[PuLP:{scen_key}] Status={solver_status} | Cost={total_procurement_cost} MAD | "
+        f"[PuLP/SciPy:{scen_key}] Status={solver_status} | Cost={total_procurement_cost} MAD | "
         f"Remaining={remaining_budget} MAD | StockoutRisk={stockout_risk_pct}%"
     )
     return solver_output
