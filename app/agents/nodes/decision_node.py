@@ -1,5 +1,5 @@
 # app/agents/nodes/decision_node.py
-"""LangGraph node: Make reorder decisions based on forecasts."""
+"""LangGraph node: Make reorder decisions based on forecasts and territorial PuLP optimization."""
 
 import logging
 from typing import Dict, Any, List
@@ -8,6 +8,8 @@ from app.agents.nodes.intelligent_decision_node import (
     IntelligentDecisionNode,
     UrgencyLevel,
 )
+from app.agents.nodes.pulp_territorial_optimizer import solve_territorial_allocation
+from app.agents.nodes.fetch_data_node import load_territorial_supply_data
 from app.agents.state import CycleState
 
 logger = logging.getLogger(__name__)
@@ -99,3 +101,52 @@ class DecisionNode:
                 "cost_analysis": {},
                 "explanation": "Fallback decision",
             }
+
+
+def run_territorial_decision_node(state: CycleState) -> CycleState:
+    """
+    LangGraph node: Execute PuLP linear optimization for territorial kits
+    and update state budget & solver output fields.
+    """
+    try:
+        kits = getattr(state, "territorial_kits", None) or []
+        if not kits:
+            kits, douars = load_territorial_supply_data()
+            state.territorial_kits = kits
+            if not getattr(state, "douars_data", None):
+                state.douars_data = douars
+
+        scenario_id = getattr(state, "scenario_id", None) or "NORMAL"
+        max_allowed = getattr(state, "max_allowed_by_kit", None) or {}
+
+        solver_out = solve_territorial_allocation(
+            kits=kits,
+            scenario_id=scenario_id,
+            max_allowed_by_kit=max_allowed,
+        )
+
+        budget_cap = float(solver_out["budget_cap_mad"])
+        remaining_budget = float(solver_out["remaining_budget_mad"])
+
+        state.budget_cap_mad = budget_cap
+        state.budget = budget_cap
+        state.solver_output = solver_out
+        state.budget_remaining = remaining_budget
+
+        if hasattr(state, "allocations"):
+            state.allocations = solver_out.get("allocations", [])
+
+        logger.info(
+            f"[{state.cycle_id}] Territorial PuLP decision complete: "
+            f"scenario={solver_out['scenario_id']}, budget_cap={budget_cap}, "
+            f"remaining={remaining_budget}, risk={solver_out['estimated_stockout_risk_pct']}%"
+        )
+        return state
+
+    except Exception as e:
+        logger.error(f"[{state.cycle_id}] Territorial decision error: {str(e)}")
+        if hasattr(state, "add_error"):
+            state.add_error("TERRITORIAL_DECISION", str(e))
+        elif hasattr(state, "errors") and isinstance(state.errors, list):
+            state.errors.append(str(e))
+        return state

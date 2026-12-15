@@ -1,7 +1,7 @@
 # app/agents/state.py
 """LangGraph state definition for the supply chain agent cycle."""
 
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -14,6 +14,14 @@ class CycleState:
     cycle_id: str
     cycle_number: int
     started_at: datetime
+
+    # Territorial supply & PuLP optimization (Membre 1)
+    scenario_id: str = "NORMAL"  # "NORMAL" | "CHOC_NEIGE" | "BUDGET_SERRE"
+    budget_cap_mad: float = 180000.0
+    douars_data: List[Dict[str, Any]] = field(default_factory=list)
+    territorial_kits: List[Dict[str, Any]] = field(default_factory=list)
+    max_allowed_by_kit: Dict[str, int] = field(default_factory=dict)  # Envoyé par Membre 2 à l'itération 2
+    solver_output: Dict[str, Any] = field(default_factory=dict)
 
     # Data flow - Input
     inventory_data: Dict[str, Any] = field(default_factory=dict)
@@ -53,10 +61,6 @@ class CycleState:
     )  # New: Proposals for Finance to review
     budget_remaining: float = 0.0  # Track remaining budget for negotiation calculations
     streamed_dialogues_count: int = 0  # Track streamed dialogues to avoid duplicates
-
-    # Learning & adaptation (REMOVED)
-    # learning_results: Dict[str, Any] = field(default_factory=dict)
-    # reinforcement_results: Dict[str, Any] = field(default_factory=dict)
 
     # Execution control
     skip_forecast: bool = False  # Skip if forecasting disabled
