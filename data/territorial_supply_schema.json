@@ -1,0 +1,122 @@
+{
+  "metadata": {
+    "project": "Allocation Territoriale Multi-Douars (Maroc)",
+    "currency": "MAD",
+    "actor": "Cellule Provinciale de Coordination / INDH",
+    "horizon_days": 14
+  },
+  "budget_cap_mad": 180000,
+  "max_depot_capacity_units": 3500,
+  "zones_douars": [
+    {
+      "zone_id": "DOUAR_01",
+      "name": "Douar Tizi N'Test (Haute Altitude)",
+      "isolation_risk": "ELEVE",
+      "road_status": "COUPE_NEIGE",
+      "households": 120
+    },
+    {
+      "zone_id": "DOUAR_02",
+      "name": "Douar Ait Bouguemez",
+      "isolation_risk": "ELEVE",
+      "road_status": "DIFFICILE",
+      "households": 180
+    },
+    {
+      "zone_id": "DOUAR_03",
+      "name": "Douar Imilchil Centre",
+      "isolation_risk": "MOYEN",
+      "road_status": "OUVERT",
+      "households": 250
+    },
+    {
+      "zone_id": "DOUAR_04",
+      "name": "Douar Oulad Teima Rural",
+      "isolation_risk": "FAIBLE",
+      "road_status": "OUVERT",
+      "households": 310
+    }
+  ],
+  "supply_kits_skus": [
+    {
+      "sku_id": "KIT_ALIM_01",
+      "label": "Panier Alimentaire Essentiel (Farine, Huile, Sucre, Thé)",
+      "priority": "CRITIQUE",
+      "current_depot_stock": 140,
+      "forecasted_demand": 650,
+      "unit_cost_mad": 220,
+      "holding_cost_mad": 12,
+      "stockout_penalty_mad": 950
+    },
+    {
+      "sku_id": "KIT_CHAUFF_02",
+      "label": "Bouteilles Gaz Butane & Combustible Chauffage",
+      "priority": "CRITIQUE",
+      "current_depot_stock": 90,
+      "forecasted_demand": 500,
+      "unit_cost_mad": 110,
+      "holding_cost_mad": 18,
+      "stockout_penalty_mad": 1100
+    },
+    {
+      "sku_id": "KIT_SANTE_03",
+      "label": "Trousse Premiers Secours & Hygiène Familiale",
+      "priority": "CRITIQUE",
+      "current_depot_stock": 110,
+      "forecasted_demand": 400,
+      "unit_cost_mad": 150,
+      "holding_cost_mad": 10,
+      "stockout_penalty_mad": 850
+    },
+    {
+      "sku_id": "KIT_COUV_04",
+      "label": "Lot Couvertures Thermiques Hiver",
+      "priority": "HAUTE",
+      "current_depot_stock": 200,
+      "forecasted_demand": 450,
+      "unit_cost_mad": 130,
+      "holding_cost_mad": 15,
+      "stockout_penalty_mad": 500
+    },
+    {
+      "sku_id": "KIT_ALIM_BETAIL_05",
+      "label": "Sac Fourrage & Aliment Bétail (Orge)",
+      "priority": "MOYENNE",
+      "current_depot_stock": 160,
+      "forecasted_demand": 600,
+      "unit_cost_mad": 180,
+      "holding_cost_mad": 25,
+      "stockout_penalty_mad": 320
+    },
+    {
+      "sku_id": "KIT_DIVERS_06",
+      "label": "Fournitures Non-Urgentes & Équipement Secondaire",
+      "priority": "BASSE",
+      "current_depot_stock": 220,
+      "forecasted_demand": 350,
+      "unit_cost_mad": 95,
+      "holding_cost_mad": 20,
+      "stockout_penalty_mad": 80
+    }
+  ],
+  "scenarios": [
+    {
+      "scenario_id": "NORMAL",
+      "label": "Situation Normale (Hiver Standard)",
+      "budget_multiplier": 1.0,
+      "demand_multiplier": 1.0
+    },
+    {
+      "scenario_id": "CHOC_NEIGE",
+      "label": "Alerte Neige & Coupure Routes (+35% Demande Critique)",
+      "budget_multiplier": 1.0,
+      "demand_multiplier": 1.35
+    },
+    {
+      "scenario_id": "BUDGET_SERRE",
+      "label": "Restriction Budgétaire (-25% Enveloppe MAD)",
+      "budget_multiplier": 0.75,
+      "demand_multiplier": 1.15
+    }
+  ]
+}
