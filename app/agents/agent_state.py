@@ -9,7 +9,7 @@ This makes the agent more robust by:
 4. Facilitating debugging and monitoring
 """
 
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Literal
 from pydantic import BaseModel
 from datetime import datetime
 
@@ -52,6 +52,37 @@ class SKUAction(BaseModel):
     error: Optional[str] = None
 
 
+class KitAllocation(BaseModel):
+    """Allocation result for a single territorial kit (KIT_ALIM_01 .. KIT_DIVERS_06)"""
+
+    kit_id: str
+    kit_name: str
+    douar: Optional[str] = None
+    unit_cost_mad: float
+    current_depot_stock: int
+    base_demand: float
+    adjusted_demand: float
+    order_quantity: int
+    unmet_demand: float
+    max_allowed: Optional[int] = None
+    status: Literal["PROTEGE", "REDUIT_PAR_AGENT"] = "PROTEGE"
+
+
+class SolverOutput(BaseModel):
+    """Output metrics from the PuLP territorial optimization solver"""
+
+    solver_status: str
+    scenario_id: str
+    budget_cap_mad: float
+    total_procurement_cost_mad: float
+    remaining_budget_mad: float
+    total_depot_stock_after: int
+    total_adjusted_demand: float
+    total_unmet_demand: float
+    estimated_stockout_risk_pct: float
+    allocations: List[KitAllocation] = []
+
+
 class AgentState(BaseModel):
     """
     Complete state of the agent cycle.
@@ -80,6 +111,13 @@ class AgentState(BaseModel):
     # Decision Stage
     decisions: List[SKUDecision] = []  # Reorder decisions
     decision_error: Optional[str] = None
+
+    # Territorial Supply & PuLP Optimization (Membre 1)
+    scenario_id: str = "NORMAL"  # "NORMAL" | "CHOC_NEIGE" | "BUDGET_SERRE"
+    budget_cap_mad: float = 180000.0
+    max_allowed_by_kit: Dict[str, int] = {}  # Plafonds d'arbitrage (itération 2)
+    solver_output: Optional[SolverOutput] = None
+    allocations: List[KitAllocation] = []
 
     # Action Stage
     actions: List[SKUAction] = []  # Executed actions
@@ -122,6 +160,8 @@ class AgentState(BaseModel):
             "cycle_id": self.cycle_id,
             "started_at": self.cycle_started_at.isoformat(),
             "stage": self.cycle_stage,
+            "scenario_id": self.scenario_id,
+            "budget_cap_mad": self.budget_cap_mad,
             "skus_processed": self.total_skus_processed,
             "reorders_triggered": self.total_reorders_triggered,
             "urgent": self.urgent_actions_pending,

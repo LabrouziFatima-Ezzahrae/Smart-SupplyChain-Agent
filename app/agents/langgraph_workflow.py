@@ -1,19 +1,23 @@
 # app/agents/langgraph_workflow.py
 """LangGraph workflow for the autonomous supply chain agent."""
 
+import json
 import logging
+import os
 from datetime import datetime
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 
 from langgraph.graph import StateGraph, END
 
 from app.agents.state import CycleState
 from app.agents.nodes.fetch_data_node import fetch_data_node
 from app.agents.nodes.forecast_node import forecast_node
-from app.agents.nodes.decision_node import DecisionNode
+from app.agents.nodes.decision_node import (
+    DecisionNode,
+    run_territorial_decision_node,
+)
 from app.agents.nodes.action_node import ActionNode
 from app.agents.nodes.memory_node import MemoryNode
-from app.agents.memory_manager import MemoryManager
 from app.models.database import SessionLocal
 from app.agents.streaming import job_stream_manager
 from app.agents.nodes.finance_node import FinanceNode
@@ -28,8 +32,10 @@ from app.agents.nodes.decision_subgraph import (
 
 logger = logging.getLogger("langgraph_workflow")
 
-import os
-import json
+# Initialize node implementations
+_finance_node_impl = FinanceNode()
+_action_node_impl = ActionNode(session_factory=SessionLocal)
+_memory_node_impl = MemoryNode()
 
 
 def _load_dynamic_budget():
@@ -44,17 +50,12 @@ def _load_dynamic_budget():
     return settings.DEFAULT_BUDGET
 
 
-# Initialize node implementations
-_finance_node_impl = FinanceNode()
-_action_node_impl = ActionNode(session_factory=SessionLocal)
-_memory_node_impl = MemoryNode()
-
-
-# Helper to convert dict states to CycleState for node processing
 def ensure_state(state) -> CycleState:
     """Convert dict to CycleState if needed."""
     if isinstance(state, dict):
-        return CycleState(**state)
+        valid_fields = CycleState.__dataclass_fields__.keys()
+        filtered = {k: v for k, v in state.items() if k in valid_fields}
+        return CycleState(**filtered)
     return state
 
 
@@ -73,7 +74,7 @@ def fetch_node_wrapper(state) -> dict:
     job_stream_manager.log_event(
         cycle_state.cycle_id,
         "progress",
-        f"✅ Data synced. {len(result.inventory_data)} SKUs loaded.",
+        f"✅ Data synced. {len(result.inventory_data)} SKUs & {len(result.territorial_kits)} territorial kits loaded.",
         stage="FETCH",
     )
     return state_to_dict(result)
@@ -132,7 +133,6 @@ def optimize_cost_wrapper(state) -> dict:
     )
     result = optimize_cost_node(cycle_state)
 
-    # Emit summary of decisions
     reorders = [d for d in result.decisions if d.get("reorder_required")]
     job_stream_manager.log_event(
         cycle_state.cycle_id,
@@ -141,6 +141,32 @@ def optimize_cost_wrapper(state) -> dict:
         stage="DECISION",
     )
 
+    return state_to_dict(result)
+
+
+def territorial_pulp_wrapper(state) -> dict:
+    """Wrapper for run_territorial_decision_node (PuLP linear optimizer)."""
+    cycle_state = ensure_state(state)
+    scenario = getattr(cycle_state, "scenario_id", "NORMAL")
+    job_stream_manager.log_event(
+        cycle_state.cycle_id,
+        "progress",
+        f"📐 Running PuLP territorial optimization (scenario={scenario})...",
+        stage="DECISION",
+    )
+    result = run_territorial_decision_node(cycle_state)
+    solver_out = result.solver_output or {}
+    job_stream_manager.log_event(
+        cycle_state.cycle_id,
+        "progress",
+        (
+            f"✅ PuLP complete: cost={solver_out.get('total_procurement_cost_mad', 0)} MAD, "
+            f"remaining={solver_out.get('remaining_budget_mad', 0)} MAD, "
+            f"risk={solver_out.get('estimated_stockout_risk_pct', 0)}%"
+        ),
+        details=solver_out,
+        stage="DECISION",
+    )
     return state_to_dict(result)
 
 
@@ -154,10 +180,8 @@ def finance_node_wrapper(state) -> dict:
         stage="FINANCE",
     )
 
-    # Simple strict budget check
     result = _finance_node_impl.review_orders(cycle_state)
 
-    # Log feedback
     job_stream_manager.log_event(
         cycle_state.cycle_id,
         "finance_feedback",
@@ -179,14 +203,12 @@ def action_node_wrapper(state) -> dict:
         stage="ACTION",
     )
 
-    # Execute each decision (Simulate placing order)
     executed_actions = []
     for decision in cycle_state.decisions:
         if decision.get("reorder_required"):
             action_result = _action_node_impl.execute(decision)
             if action_result.get("executed"):
                 executed_actions.append(action_result)
-                # Emit granular event for each action
                 job_stream_manager.log_event(
                     cycle_state.cycle_id,
                     "action_item",
@@ -195,7 +217,6 @@ def action_node_wrapper(state) -> dict:
                     stage="ACTION",
                 )
 
-    # Update state with executed actions
     cycle_state.actions = executed_actions
 
     job_stream_manager.log_event(
@@ -211,10 +232,8 @@ def memory_node_wrapper(state) -> dict:
     """Wrapper for memory_node."""
     cycle_state = ensure_state(state)
 
-    # Build summary from state
     summary = {"run_at": cycle_state.started_at.isoformat(), "summary": []}
 
-    # Add decisions to summary
     for decision in cycle_state.decisions:
         if decision.get("reorder_required"):
             summary["summary"].append(
@@ -225,7 +244,6 @@ def memory_node_wrapper(state) -> dict:
                 }
             )
 
-    # Save to memory
     _memory_node_impl.append_run_summary(SessionLocal, summary)
 
     return state_to_dict(cycle_state)
@@ -238,23 +256,25 @@ workflow = StateGraph(dict)
 workflow.add_node("fetch_data", fetch_node_wrapper)
 workflow.add_node("forecast", forecast_node_wrapper)
 
-# Decision Subgraph Nodes
+# Decision Subgraph Nodes + Territorial PuLP Node
 workflow.add_node("analyze_trends", analyze_trends_wrapper)
 workflow.add_node("check_constraints", check_constraints_wrapper)
 workflow.add_node("optimize_cost", optimize_cost_wrapper)
+workflow.add_node("territorial_pulp", territorial_pulp_wrapper)
 
 workflow.add_node("finance", finance_node_wrapper)
 workflow.add_node("action", action_node_wrapper)
 workflow.add_node("memory", memory_node_wrapper)
 
-# Define edges - Linear Flow
+# Define edges
 workflow.set_entry_point("fetch_data")
 workflow.add_edge("fetch_data", "forecast")
 workflow.add_edge("forecast", "analyze_trends")
 workflow.add_edge("analyze_trends", "check_constraints")
 workflow.add_edge("check_constraints", "optimize_cost")
-workflow.add_edge("optimize_cost", "finance")
-workflow.add_edge("finance", "action")  # Straight to action (Drafting)
+workflow.add_edge("optimize_cost", "territorial_pulp")
+workflow.add_edge("territorial_pulp", "finance")
+workflow.add_edge("finance", "action")
 workflow.add_edge("action", "memory")
 workflow.add_edge("memory", END)
 
@@ -262,7 +282,12 @@ workflow.add_edge("memory", END)
 app = workflow.compile()
 
 
-def run_cycle(cycle_id: str, recent_revenue: float = 0.0):
+def run_cycle(
+    cycle_id: str,
+    recent_revenue: float = 0.0,
+    scenario_id: str = "NORMAL",
+    max_allowed_by_kit: Optional[Dict[str, int]] = None,
+):
     """Run the LangGraph workflow."""
     initial_state = {
         "cycle_id": cycle_id,
@@ -293,12 +318,19 @@ def run_cycle(cycle_id: str, recent_revenue: float = 0.0):
         "finance_rejections": [],
         "negotiation_rounds": 0,
         "budget_remaining": 0.0,
+        # Territorial / PuLP fields (Membre 1)
+        "scenario_id": scenario_id,
+        "budget_cap_mad": 180000.0,
+        "douars_data": [],
+        "territorial_kits": [],
+        "max_allowed_by_kit": max_allowed_by_kit or {},
+        "solver_output": {},
+        "allocations": [],
     }
 
     try:
         result_state = app.invoke(initial_state)
 
-        # Result is already a dict
         result_dict = {
             "cycle_id": cycle_id,
             "decisions": result_state.get("decisions", []),
@@ -307,6 +339,11 @@ def run_cycle(cycle_id: str, recent_revenue: float = 0.0):
             "status": "completed",
             "skus_processed": len(result_state.get("inventory_data", [])),
             "errors": result_state.get("errors", []),
+            # Territorial / PuLP outputs
+            "scenario_id": result_state.get("scenario_id", scenario_id),
+            "budget_cap_mad": result_state.get("budget_cap_mad", 180000.0),
+            "solver_output": result_state.get("solver_output", {}),
+            "allocations": result_state.get("allocations", []),
         }
 
         return result_dict
