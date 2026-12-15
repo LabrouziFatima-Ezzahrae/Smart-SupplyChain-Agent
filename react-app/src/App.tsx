@@ -8,7 +8,6 @@ import Orders from './pages/Orders';
 import Settings from './pages/Settings';
 import Login from './pages/Login';
 import Layout from './components/Layout';
-import ChatBot from './components/ChatBot';
 import OnboardingModal from './components/OnboardingModal';
 import './App.css';
 
@@ -22,28 +21,18 @@ function App() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  useEffect(() => {
-    // Check if user should see onboarding (first visit)
-    const hasSeenOnboarding = localStorage.getItem('hasSeenOnboarding');
-    if (!hasSeenOnboarding) {
-      setShowOnboarding(true);
-    }
-  }, []);
-
   const handleCloseOnboarding = () => {
     setShowOnboarding(false);
     localStorage.setItem('hasSeenOnboarding', 'true');
   };
 
   useEffect(() => {
-    // DEMO MODE: Skip auth check
     if (DEMO_MODE) {
       setAuthenticated(true);
       setLoading(false);
       return;
     }
 
-    // Check if user is authenticated
     const checkAuth = () => {
       const isAuth = isAuthenticated();
       if (isAuth) {
@@ -56,7 +45,6 @@ function App() {
 
     checkAuth();
 
-    // Listen for auth changes
     window.addEventListener('authChange', checkAuth);
     window.addEventListener('storage', checkAuth);
 
@@ -66,7 +54,6 @@ function App() {
     };
   }, []);
 
-  // React to authentication state changes (disabled in demo mode)
   useEffect(() => {
     if (!DEMO_MODE && !authenticated && location.pathname !== '/login' && !loading) {
       navigate('/login', { replace: true });
@@ -115,23 +102,39 @@ function App() {
         }}
       />
 
-      {/* Onboarding Modal - Shows on first visit */}
       {showOnboarding && (
         <OnboardingModal onClose={handleCloseOnboarding} />
       )}
 
-      <Layout setAuthenticated={setAuthenticated}>
-        <Routes>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/inventory" element={<Inventory />} />
-          <Route path="/orders" element={<Orders />} />
-          <Route path="/settings" element={<Settings />} />
-        </Routes>
-        <ChatBot />
-      </Layout>
+      <Routes>
+        <Route path="/" element={<Dashboard />} />
+        <Route
+          path="/inventory"
+          element={
+            <Layout setAuthenticated={setAuthenticated}>
+              <Inventory />
+            </Layout>
+          }
+        />
+        <Route
+          path="/orders"
+          element={
+            <Layout setAuthenticated={setAuthenticated}>
+              <Orders />
+            </Layout>
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <Layout setAuthenticated={setAuthenticated}>
+              <Settings />
+            </Layout>
+          }
+        />
+      </Routes>
     </>
   );
 }
 
 export default App;
-
