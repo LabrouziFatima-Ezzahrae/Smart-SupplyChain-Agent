@@ -5,44 +5,44 @@
     "iteration_count": 2,
     "constraints_satisfied": true,
     "solver_output": {
-      "total_procurement_cost_mad": 179900.0,
-      "remaining_budget_mad": 100.0,
-      "estimated_stockout_risk_pct": 45.1,
+      "total_procurement_cost_mad": 179840.0,
+      "remaining_budget_mad": 160.0,
+      "estimated_stockout_risk_pct": 26.88,
       "allocations": [
         {
           "sku_id": "KIT_ALIM_01",
-          "recommended_order_qty": 415,
-          "line_cost_mad": 91300,
+          "recommended_order_qty": 177,
+          "line_cost_mad": 38940.0,
           "status": "PROTEGE"
         },
         {
           "sku_id": "KIT_CHAUFF_02",
           "recommended_order_qty": 410,
-          "line_cost_mad": 45100,
+          "line_cost_mad": 45100.0,
           "status": "PROTEGE"
         },
         {
           "sku_id": "KIT_SANTE_03",
           "recommended_order_qty": 290,
-          "line_cost_mad": 43500,
+          "line_cost_mad": 43500.0,
           "status": "PROTEGE"
         },
         {
           "sku_id": "KIT_COUV_04",
-          "recommended_order_qty": 0,
-          "line_cost_mad": 0,
+          "recommended_order_qty": 250,
+          "line_cost_mad": 32500.0,
           "status": "STANDARD"
         },
         {
           "sku_id": "KIT_ALIM_BETAIL_05",
-          "recommended_order_qty": 0,
-          "line_cost_mad": 0,
+          "recommended_order_qty": 110,
+          "line_cost_mad": 19800.0,
           "status": "REDUIT_PAR_AGENT"
         },
         {
           "sku_id": "KIT_DIVERS_06",
           "recommended_order_qty": 0,
-          "line_cost_mad": 0,
+          "line_cost_mad": 0.0,
           "status": "REDUIT_PAR_AGENT"
         }
       ]
@@ -50,7 +50,7 @@
     "agent_negotiation_log": [
       "Itération 1 : Dépassement budgétaire de +144 850 MAD (besoin brut : 324 850 MAD vs enveloppe : 180 000 MAD).",
       "Arbitrage Agent : Réduction à 0 de Fournitures Non-Urgentes & Équipement Secondaire (KIT_DIVERS_06) et plafonnement de Sac Fourrage & Aliment Bétail (KIT_ALIM_BETAIL_05) pour sécuriser les paniers alimentaires, le gaz et la santé (CRITIQUE).",
-      "Itération 2 : Contrainte budgétaire respectée (179 900 MAD <= 180 000 MAD). Validation transmise."
+      "Itération 2 : Contrainte budgétaire respectée (179 840 MAD <= 180 000 MAD). Validation transmise."
     ]
   },
   "CHOC_NEIGE": {
@@ -59,44 +59,44 @@
     "iteration_count": 2,
     "constraints_satisfied": true,
     "solver_output": {
-      "total_procurement_cost_mad": 179890.0,
-      "remaining_budget_mad": 110.0,
-      "estimated_stockout_risk_pct": 59.3,
+      "total_procurement_cost_mad": 179960.0,
+      "remaining_budget_mad": 40.0,
+      "estimated_stockout_risk_pct": 41.49,
       "allocations": [
         {
           "sku_id": "KIT_ALIM_01",
-          "recommended_order_qty": 232,
-          "line_cost_mad": 51040,
+          "recommended_order_qty": 0,
+          "line_cost_mad": 0.0,
           "status": "PROTEGE"
         },
         {
           "sku_id": "KIT_CHAUFF_02",
           "recommended_order_qty": 585,
-          "line_cost_mad": 64350,
+          "line_cost_mad": 64350.0,
           "status": "PROTEGE"
         },
         {
           "sku_id": "KIT_SANTE_03",
-          "recommended_order_qty": 430,
-          "line_cost_mad": 64500,
+          "recommended_order_qty": 418,
+          "line_cost_mad": 62700.0,
           "status": "PROTEGE"
         },
         {
           "sku_id": "KIT_COUV_04",
-          "recommended_order_qty": 0,
-          "line_cost_mad": 0,
+          "recommended_order_qty": 407,
+          "line_cost_mad": 52910.0,
           "status": "STANDARD"
         },
         {
           "sku_id": "KIT_ALIM_BETAIL_05",
           "recommended_order_qty": 0,
-          "line_cost_mad": 0,
+          "line_cost_mad": 0.0,
           "status": "REDUIT_PAR_AGENT"
         },
         {
           "sku_id": "KIT_DIVERS_06",
           "recommended_order_qty": 0,
-          "line_cost_mad": 0,
+          "line_cost_mad": 0.0,
           "status": "REDUIT_PAR_AGENT"
         }
       ]
@@ -104,7 +104,7 @@
     "agent_negotiation_log": [
       "Itération 1 : Dépassement budgétaire de +305 285 MAD suite à la hausse de demande (+35%) (besoin brut : 485 285 MAD vs enveloppe : 180 000 MAD).",
       "Arbitrage Agent : Réduction à 0 de Sac Fourrage & Aliment Bétail (KIT_ALIM_BETAIL_05), Fournitures Non-Urgentes & Équipement Secondaire (KIT_DIVERS_06) pour sécuriser les paniers alimentaires, le gaz et la santé (CRITIQUE).",
-      "Itération 2 : Contrainte budgétaire respectée (179 890 MAD <= 180 000 MAD). Validation transmise."
+      "Itération 2 : Contrainte budgétaire respectée (179 960 MAD <= 180 000 MAD). Validation transmise."
     ]
   },
   "BUDGET_SERRE": {
@@ -113,44 +113,44 @@
     "iteration_count": 2,
     "constraints_satisfied": true,
     "solver_output": {
-      "total_procurement_cost_mad": 134890.0,
-      "remaining_budget_mad": 110.0,
-      "estimated_stockout_risk_pct": 60.9,
+      "total_procurement_cost_mad": 134880.0,
+      "remaining_budget_mad": 120.0,
+      "estimated_stockout_risk_pct": 42.46,
       "allocations": [
         {
           "sku_id": "KIT_ALIM_01",
-          "recommended_order_qty": 132,
-          "line_cost_mad": 29040,
+          "recommended_order_qty": 38,
+          "line_cost_mad": 8360.0,
           "status": "PROTEGE"
         },
         {
           "sku_id": "KIT_CHAUFF_02",
           "recommended_order_qty": 485,
-          "line_cost_mad": 53350,
+          "line_cost_mad": 53350.0,
           "status": "PROTEGE"
         },
         {
           "sku_id": "KIT_SANTE_03",
           "recommended_order_qty": 350,
-          "line_cost_mad": 52500,
+          "line_cost_mad": 52500.0,
           "status": "PROTEGE"
         },
         {
           "sku_id": "KIT_COUV_04",
-          "recommended_order_qty": 0,
-          "line_cost_mad": 0,
+          "recommended_order_qty": 159,
+          "line_cost_mad": 20670.0,
           "status": "REDUIT_PAR_AGENT"
         },
         {
           "sku_id": "KIT_ALIM_BETAIL_05",
           "recommended_order_qty": 0,
-          "line_cost_mad": 0,
+          "line_cost_mad": 0.0,
           "status": "REDUIT_PAR_AGENT"
         },
         {
           "sku_id": "KIT_DIVERS_06",
           "recommended_order_qty": 0,
-          "line_cost_mad": 0,
+          "line_cost_mad": 0.0,
           "status": "REDUIT_PAR_AGENT"
         }
       ]
@@ -158,7 +158,7 @@
     "agent_negotiation_log": [
       "Itération 1 : Dépassement budgétaire de +258 420 MAD suite à la hausse de demande (+15%) (besoin brut : 393 420 MAD vs enveloppe : 135 000 MAD).",
       "Arbitrage Agent : Réduction à 0 de Sac Fourrage & Aliment Bétail (KIT_ALIM_BETAIL_05), Fournitures Non-Urgentes & Équipement Secondaire (KIT_DIVERS_06) et plafonnement de Lot Couvertures Thermiques Hiver (KIT_COUV_04) pour sécuriser les paniers alimentaires, le gaz et la santé (CRITIQUE).",
-      "Itération 2 : Contrainte budgétaire respectée (134 890 MAD <= 135 000 MAD). Validation transmise."
+      "Itération 2 : Contrainte budgétaire respectée (134 880 MAD <= 135 000 MAD). Validation transmise."
     ]
   }
 }

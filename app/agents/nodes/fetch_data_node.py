@@ -81,42 +81,23 @@ FALLBACK_KITS: List[Dict[str, Any]] = [
 
 
 def load_territorial_supply_data(
-    schema_path: str = "territorial_supply_schema.json",
+    schema_path: str = "data/territorial_supply_schema.json",
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
-    """
-    Charge les kits et douars depuis territorial_supply_schema.json si présent,
-    sinon retourne les 6 kits (KIT_ALIM_01 à KIT_DIVERS_06) et 4 douars de secours.
-    """
     candidate_paths = [
         Path(schema_path),
-        Path(__file__).resolve().parents[3] / schema_path,  # Racine du dépôt
-        Path(__file__).resolve().parents[2] / schema_path,  # Dossier app/
+        Path(__file__).resolve().parents[3] / "data" / "territorial_supply_schema.json",
+        Path(__file__).resolve().parents[3] / "territorial_supply_schema.json",
     ]
-
     found_path = next((p for p in candidate_paths if p.exists() and p.is_file()), None)
-
     if found_path is None:
-        logger.info(
-            f"[{schema_path}] non trouvé : utilisation des 6 kits et 4 douars de secours."
-        )
         return [dict(k) for k in FALLBACK_KITS], [dict(d) for d in FALLBACK_DOUARS]
 
-    try:
-        with found_path.open("r", encoding="utf-8") as f:
-            payload = json.load(f)
+    with found_path.open("r", encoding="utf-8") as f:
+        payload = json.load(f)
 
-        kits = payload.get("kits") or payload.get("supply_kits") or [dict(k) for k in FALLBACK_KITS]
-        douars = payload.get("douars") or payload.get("territories") or [dict(d) for d in FALLBACK_DOUARS]
-
-        logger.info(
-            f"Chargé {len(kits)} kits et {len(douars)} douars depuis {found_path}"
-        )
-        return kits, douars
-    except Exception as exc:
-        logger.warning(
-            f"Erreur de lecture de {found_path} ({exc}) : repli sur les données de secours."
-        )
-        return [dict(k) for k in FALLBACK_KITS], [dict(d) for d in FALLBACK_DOUARS]
+    kits = payload.get("supply_kits_skus") or payload.get("kits") or [dict(k) for k in FALLBACK_KITS]
+    douars = payload.get("zones_douars") or payload.get("douars") or [dict(d) for d in FALLBACK_DOUARS]
+    return kits, douars
 
 
 def fetch_data_node(state: CycleState) -> CycleState:

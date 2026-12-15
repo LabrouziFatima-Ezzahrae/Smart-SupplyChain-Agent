@@ -1,7 +1,7 @@
 from typing import Dict, Any, Callable
 from langgraph.graph import StateGraph, END
 from app.agents.territorial_state import TerritorialAgentState
-
+from app.agents.nodes.pulp_territorial_optimizer import solve_territorial_allocation
 
 # ---------------------------------------------------------------------------
 # 1. Solveur de secours (même signature que la fonction PuLP de Membre 1)
@@ -74,11 +74,78 @@ def _fallback_solver(
         "allocations": allocations,
     }
 
+def membre1_pulp_solver(
+    schema_data: dict,
+    scenario_id: str,
+    max_qty_overrides: dict[str, int] | None = None,
+    enforce_budget: bool = True,
+) -> dict:
+    """Adapte la fonction PuLP de Membre 1 au contrat JSON de l'agent LangGraph."""
+    scenarios = {s["scenario_id"]: s for s in schema_data["scenarios"]}
+    sc = scenarios[scenario_id]
+    budget_cap = float(schema_data["budget_cap_mad"] * sc["budget_multiplier"])
+    demand_mult = float(sc["demand_multiplier"])
 
+    # Itération 1 : calcul du besoin brut sans plafond budgétaire (avant appel à PuLP)
+    if not enforce_budget:
+        allocations = []
+        total_cost = 0.0
+        for sku in schema_data["supply_kits_skus"]:
+            net_demand = max(
+                0, round(sku["forecasted_demand"] * demand_mult) - sku["current_depot_stock"]
+            )
+            line_cost = round(net_demand * sku["unit_cost_mad"], 2)
+            total_cost += line_cost
+            allocations.append({
+                "sku_id": sku["sku_id"],
+                "recommended_order_qty": net_demand,
+                "line_cost_mad": line_cost,
+                "status": "STANDARD",
+            })
+        return {
+            "total_procurement_cost_mad": round(total_cost, 2),
+            "remaining_budget_mad": round(budget_cap - total_cost, 2),
+            "estimated_stockout_risk_pct": 0.0,
+            "allocations": allocations,
+        }
+
+    # Itération 2+ : appel au solveur PuLP de Membre 1 (sans passer enforce_budget)
+    adapted_kits = [
+        {
+            **sku,
+            "kit_id": sku["sku_id"],
+            "kit_name": sku["label"],
+        }
+        for sku in schema_data["supply_kits_skus"]
+    ]
+
+    pulp_res = solve_territorial_allocation(
+        kits=adapted_kits,
+        scenario_id=scenario_id,
+        max_allowed_by_kit=max_qty_overrides,
+    )
+
+    mapped_allocations = [
+        {
+            "sku_id": item["kit_id"],
+            "recommended_order_qty": item["order_quantity"],
+            "line_cost_mad": round(item["order_quantity"] * item["unit_cost_mad"], 2),
+            "status": "STANDARD",
+        }
+        for item in pulp_res["allocations"]
+    ]
+
+    return {
+        "total_procurement_cost_mad": pulp_res["total_procurement_cost_mad"],
+        "remaining_budget_mad": pulp_res["remaining_budget_mad"],
+        "estimated_stockout_risk_pct": pulp_res["estimated_stockout_risk_pct"],
+        "allocations": mapped_allocations,
+    }
 # ---------------------------------------------------------------------------
 # 2. Graphe cyclique LangGraph (4 nœuds + routage conditionnel)
 # ---------------------------------------------------------------------------
-def build_territorial_graph(solver_fn: Callable = _fallback_solver):
+
+def build_territorial_graph(solver_fn: Callable = membre1_pulp_solver):
 
     def noeud_evaluation_initiale(state: TerritorialAgentState) -> Dict[str, Any]:
         """Itération 1 : évalue le besoin brut du scénario sans plafond strict."""
@@ -286,7 +353,7 @@ def build_territorial_graph(solver_fn: Callable = _fallback_solver):
 def run_territorial_arbitrage(
     schema_data: Dict[str, Any],
     scenario_id: str = "CHOC_NEIGE",
-    solver_fn: Callable = _fallback_solver,
+    solver_fn: Callable = membre1_pulp_solver,
 ) -> Dict[str, Any]:
     """Exécute la boucle complète et renvoie exactement les 6 clés de AgentState."""
     app_graph = build_territorial_graph(solver_fn=solver_fn)
