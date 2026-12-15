@@ -16,6 +16,9 @@ from app.agents.langgraph_flow import agent_controller
 from app.agents.langgraph_workflow import run_cycle
 from app.auth.dependencies import get_current_user
 from app.agents.streaming import job_stream_manager
+from pathlib import Path
+from pydantic import BaseModel
+from app.agents.territorial_arbitrage import run_territorial_arbitrage
 
 logger = logging.getLogger("agent_routes")
 router = APIRouter(prefix="/agent", tags=["Agent"])
@@ -546,3 +549,32 @@ def update_budget(data: dict, current_user=Depends(get_current_user)):
     except Exception as e:
         logger.error(f"Failed to save settings: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+class TerritorialScenarioRequest(BaseModel):
+    scenario_id: str = "CHOC_NEIGE"
+
+
+@router.post("/territorial-arbitrage")
+async def execute_territorial_arbitrage(payload: TerritorialScenarioRequest):
+    schema_path = Path("data/territorial_supply_schema.json")
+    if not schema_path.exists():
+        raise HTTPException(
+            status_code=404,
+            detail="Fichier data/territorial_supply_schema.json introuvable.",
+        )
+
+    with open(schema_path, "r", encoding="utf-8") as f:
+        schema_data = json.load(f)
+
+    valid_scenarios = {s["scenario_id"] for s in schema_data["scenarios"]}
+    if payload.scenario_id not in valid_scenarios:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Scénario invalide. Choix possibles : {sorted(valid_scenarios)}",
+        )
+
+    # Au moment de l'intégration (Bloc 3), on ajoutera ici solver_fn=solve_territorial_allocation (Membre 1)
+    return run_territorial_arbitrage(
+        schema_data=schema_data,
+        scenario_id=payload.scenario_id,
+    )
